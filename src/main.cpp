@@ -6,10 +6,13 @@
 #include <iostream>
 #include <vector>
 #include <cmath>
-#include <fstream>
-#include <sstream>
+#include <cstdlib>
 
 #include "game_constants.h"
+#include "game_state.h"
+#include "shader_utils.h"
+#include "geometry_utils.h"
+#include "physics_utils.h"
 
 // window dimensions based on the 16x16 world aspect ratio
 const unsigned int SCR_WIDTH = 800;
@@ -23,6 +26,7 @@ float ballY = 0.0f;
 
 float wheelAngle = 0.0f;      // current rotation angle of the wheel
 float currentRPM = 30.0f;     // wheel rotating speed
+int numSpokes = 4;
 
 float targetX = 8.0f;    // X coordinate for both wheel and bird
 float wheelY = 10.0f;
@@ -31,70 +35,32 @@ float birdY = 14.0f;
 float deltaTime = 0.0f;       // time between current frame and last frame
 float lastFrame = 0.0f;       // time of last frame
 
-unsigned int compileShaders(const char* vertexPath, const char* fragmentPath) {
-    auto readCode = [](const char* path) {
-        std::ifstream file(path);
-        if(!file) throw std::runtime_error("Failed to open file");
-        std::stringstream buffer;
-        buffer << file.rdbuf();
-        return buffer.str();
-    };
-    std::string vCodeStr = readCode(vertexPath);
-    std::string fCodeStr = readCode(fragmentPath);
-    const char* vCode = vCodeStr.c_str();
-    const char* fCode = fCodeStr.c_str();
+int score = 0;
+int currRound = 1;
+float roundTimer = 0.0f;
 
-    unsigned int vertex, fragment, program;
-    vertex = glCreateShader(GL_VERTEX_SHADER);
-    glShaderSource(vertex, 1, &vCode, NULL);
-    glCompileShader(vertex);
-
-    fragment = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(fragment, 1, &fCode, NULL);
-    glCompileShader(fragment);
-
-    program = glCreateProgram();
-    glAttachShader(program, vertex);
-    glAttachShader(program, fragment);
-    glLinkProgram(program);
-
-    glDeleteShader(vertex);
-    glDeleteShader(fragment);
-    return program;
-}
-
-std::vector<float> createCircle(float radius, int segments) {
-    std::vector<float> vertices;
-    vertices.push_back(0.0f); vertices.push_back(0.0f); // center
-    for(int i = 0; i <= segments; ++i) {
-        float angle = i * 2.0f * M_PI / segments;
-        vertices.push_back(cos(angle) * radius);
-        vertices.push_back(sin(angle) * radius);
+void start_next_round(GLFWwindow* window) {
+    if (currRound > TOTAL_ROUNDS) {
+        std::cout << "\nGAME OVER" << std::endl;
+        std::cout << "Final Score: " << score << std::endl;
+        glfwSetWindowShouldClose(window, true);
+        return;
     }
-    return vertices;
-}
 
-std::vector<float> createSpokes(int num_spokes, float length) {
-    std::vector<float> vertices;
-    for(int i = 0; i < num_spokes; ++i) {
-        float angle = i * 2.0f * M_PI / num_spokes;
-        vertices.push_back(0.0f); vertices.push_back(0.0f); // center
-        vertices.push_back(cos(angle) * length);
-        vertices.push_back(sin(angle) * length);
-    }
-    return vertices;
-}
+    ballActive = false;
+    roundTimer = 0.0f;
 
-unsigned int setupVAO(const std::vector<float>& vertices, unsigned int& vbo) {
-    unsigned int vao;
-    glGenVertexArrays(1, &vao);
-    glGenBuffers(1, &vbo);
-    glBindVertexArray(vao);
-    glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glBufferData(GL_ARRAY_BUFFER, vertices.size() * sizeof(float), vertices.data(), GL_STATIC_DRAW);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 2 * sizeof(float), (void*)0);
-    glEnableVertexAttribArray(0);
-    return vao;
+    // randomize X between 2.0 and 14.0 (keeping it mostly on screen)
+    targetX = 2.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 12.0f));
+    
+    // randomize wheel Y between 8.0 and 12.0
+    wheelY = 8.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 4.0f));
+    
+    // randomize bird Y between 12.0 and 16.0
+    birdY = 12.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 4.0f));
+    
+    std::cout << "\nRound " << currRound << " Started!" << std::endl;
+    currRound++;
 }
 
 void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
@@ -162,8 +128,8 @@ int main() {
     // bird (circle for now)
     std::vector<float> birdVerts = createCircle(0.4f, 16);
     
-    // wheel spokes (4 spokes by default)
-    std::vector<float> wheelVerts = createSpokes(4, SPOKE_LENGTH);
+    // wheel spokes
+    std::vector<float> wheelVerts = createSpokes(numSpokes, SPOKE_LENGTH);
     
     // ball (small circle)
     std::vector<float> ballVerts = createCircle(0.05f, 12);
@@ -184,11 +150,17 @@ int main() {
     int colorLoc = glGetUniformLocation(shaderProgram, "objectColor");
 
     // game loop
+    start_next_round(window);
     while (!glfwWindowShouldClose(window)) {
 
         float currentFrame = glfwGetTime();
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
+        roundTimer += deltaTime;
+        if (roundTimer >= ROUND_TIME) {
+            std::cout << "Time's up! Moving to next round." << std::endl;
+            start_next_round(window);
+        }
 
         // render
         glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -203,6 +175,25 @@ int main() {
         if (ballActive) {
             ballY += BALL_VEL_Y * deltaTime; 
             
+            glm::vec2 ballPos(ballX, ballY);
+            glm::vec2 wheelPos(targetX, wheelY);
+            glm::vec2 birdPos(targetX, birdY);
+            
+            if (check_wheel_collision(ballPos, wheelPos)) {
+                score += SCORE_HIT_WHEEL;
+                std::cout << score << std::endl;
+                ballActive = false;
+            } 
+            else {
+                // bird collision
+                if(check_bird_collision(ballPos, birdPos)){
+                    score += SCORE_HIT_BIRD;
+                    std::cout << score << std::endl;
+                    ballActive = false;
+                    start_next_round(window);
+                }
+            }
+
             // remove ball if it goes past the top of the world
             if (ballY > WORLD_SIZE) {
                 ballActive = false;
