@@ -2,6 +2,7 @@
 #define GAME_STATE_H
 
 extern float cannonX;
+extern float cannonSpeed;
 
 extern bool ballActive;
 extern float ballX;
@@ -21,5 +22,10 @@ extern float lastFrame;
 extern int score;
 extern int currRound;
 extern float roundTimer;
+
+extern bool birdHitState;
+extern float flickerTimer;
+extern int flickerCount;
+extern bool birdColorRed;
 
 #endif

@@ -19,6 +19,7 @@ const unsigned int SCR_WIDTH = 800;
 const unsigned int SCR_HEIGHT = 800;
 
 float cannonX = 8.0f;
+float cannonSpeed = 4.0f;
 
 bool ballActive = false;      // true if a ball is on screen
 float ballX = 0.0f;
@@ -39,6 +40,11 @@ int score = 0;
 int currRound = 1;
 float roundTimer = 0.0f;
 
+bool birdHitState = false;
+float flickerTimer = 0.0f;
+int flickerCount = 0;
+bool birdColorRed = false;
+
 void start_next_round(GLFWwindow* window) {
     if (currRound > TOTAL_ROUNDS) {
         std::cout << "\nGAME OVER" << std::endl;
@@ -49,6 +55,10 @@ void start_next_round(GLFWwindow* window) {
 
     ballActive = false;
     roundTimer = 0.0f;
+
+    birdHitState = false;
+    flickerCount = 0;
+    birdColorRed = false;
 
     // randomize X between 2.0 and 14.0 (keeping it mostly on screen)
     targetX = 2.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 12.0f));
@@ -66,23 +76,12 @@ void start_next_round(GLFWwindow* window) {
 void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)
         glfwSetWindowShouldClose(window, true);
-
-    if (key == GLFW_KEY_LEFT && (action == GLFW_PRESS || action == GLFW_REPEAT)) {
-        cannonX -= 0.5f; 
-        if (cannonX < 0.5f) 
-            cannonX = 0.5f; // clamp to left wall
-    }
-    if (key == GLFW_KEY_RIGHT && (action == GLFW_PRESS || action == GLFW_REPEAT)) {
-        cannonX += 0.5f;
-        if (cannonX > WORLD_SIZE - 0.5f) 
-            cannonX = WORLD_SIZE - 0.5f; // clamp to right wall
-    }
 }
 
 void mouse_button_callback(GLFWwindow* window, int button, int action, int mods) {
     if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS) {
-        if (!ballActive) { 
-            // only shoot if a ball isn't already shot
+        if (!ballActive && !birdHitState) { 
+            // only shoot if a ball isn't already shot and bird is not currently flickering
             ballActive = true;
             ballX = cannonX;
             ballY = CANNON_HEIGHT; // start at the tip of the cannon
@@ -156,47 +155,76 @@ int main() {
         float currentFrame = glfwGetTime();
         deltaTime = currentFrame - lastFrame;
         lastFrame = currentFrame;
-        roundTimer += deltaTime;
-        if (roundTimer >= ROUND_TIME) {
-            std::cout << "Time's up! Moving to next round." << std::endl;
-            start_next_round(window);
+
+        if (glfwGetKey(window, GLFW_KEY_LEFT) == GLFW_PRESS) {
+            cannonX -= cannonSpeed * deltaTime;
+            if (cannonX < 0.5f) cannonX = 0.5f; // clamp left
         }
+        if (glfwGetKey(window, GLFW_KEY_RIGHT) == GLFW_PRESS) {
+            cannonX += cannonSpeed * deltaTime;
+            if (cannonX > WORLD_SIZE - 0.5f) cannonX = WORLD_SIZE - 0.5f; // clamp right
+        }
+        
+        if (birdHitState) {
+            // freeze timer and show flicker
+            flickerTimer += deltaTime;
+            if (flickerTimer >= 0.15f) {
+                flickerTimer = 0.0f;
+                birdColorRed = !birdColorRed;
+                flickerCount++;
 
-        // render
-        glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-
-        glUseProgram(shaderProgram);
-        glUniformMatrix4fv(projLoc, 1, GL_FALSE, glm::value_ptr(projection));
-
-        float radiansPerSec = (currentRPM / 60.0f) * (2.0f * M_PI);
-        wheelAngle += radiansPerSec * deltaTime;
-
-        if (ballActive) {
-            ballY += BALL_VEL_Y * deltaTime; 
-            
-            glm::vec2 ballPos(ballX, ballY);
-            glm::vec2 wheelPos(targetX, wheelY);
-            glm::vec2 birdPos(targetX, birdY);
-            
-            if (check_wheel_collision(ballPos, wheelPos)) {
-                score += SCORE_HIT_WHEEL;
-                std::cout << score << std::endl;
-                ballActive = false;
-            } 
-            else {
-                // bird collision
-                if(check_bird_collision(ballPos, birdPos)){
-                    score += SCORE_HIT_BIRD;
-                    std::cout << score << std::endl;
-                    ballActive = false;
+                // 6 toggles = 3 full cycles of (red -> yellow)
+                if (flickerCount >= 6) { 
                     start_next_round(window);
                 }
             }
+        }
+        else{
+            roundTimer += deltaTime;
+            if (roundTimer >= ROUND_TIME) {
+                std::cout << "Time's up! Moving to next round." << std::endl;
+                start_next_round(window);
+            }
 
-            // remove ball if it goes past the top of the world
-            if (ballY > WORLD_SIZE) {
-                ballActive = false;
+            // render
+            glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+
+            glUseProgram(shaderProgram);
+            glUniformMatrix4fv(projLoc, 1, GL_FALSE, glm::value_ptr(projection));
+
+            float radiansPerSec = (currentRPM / 60.0f) * (2.0f * M_PI);
+            wheelAngle += radiansPerSec * deltaTime;
+
+            if (ballActive) {
+                ballY += BALL_VEL_Y * deltaTime; 
+                
+                glm::vec2 ballPos(ballX, ballY);
+                glm::vec2 wheelPos(targetX, wheelY);
+                glm::vec2 birdPos(targetX, birdY);
+                
+                if (check_wheel_collision(ballPos, wheelPos)) {
+                    score += SCORE_HIT_WHEEL;
+                    std::cout << score << std::endl;
+                    ballActive = false;
+                } 
+                else {
+                    // bird collision
+                    if(check_bird_collision(ballPos, birdPos)){
+                        score += SCORE_HIT_BIRD;
+                        std::cout << score << std::endl;
+                        ballActive = false;
+                        birdHitState = true;
+                        flickerTimer = 0.0f;
+                        flickerCount = 0;
+                        birdColorRed = true;
+                    }
+                }
+
+                // remove ball if it goes past the top of the world
+                if (ballY > WORLD_SIZE) {
+                    ballActive = false;
+                }
             }
         }
 
@@ -218,7 +246,12 @@ int main() {
         // render bird
         model = glm::translate(glm::mat4(1.0f), glm::vec3(targetX, birdY, 0.0f));
         glUniformMatrix4fv(transformLoc, 1, GL_FALSE, glm::value_ptr(model));
-        glUniform3f(colorLoc, 1.0f, 0.8f, 0.0f); // yellow
+        if (birdHitState && birdColorRed) {
+            glUniform3f(colorLoc, 1.0f, 0.0f, 0.0f); // red
+        }
+        else {
+            glUniform3f(colorLoc, 1.0f, 0.8f, 0.0f); // yellow
+        }
         glBindVertexArray(birdVAO);
         glDrawArrays(GL_TRIANGLE_FAN, 0, birdVerts.size() / 2);
 
