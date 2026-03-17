@@ -1,6 +1,9 @@
 #ifndef GAME_STATE_H
 #define GAME_STATE_H
 
+enum class AppState {MENU, PLAYING, GAMEOVER};
+extern AppState gameState;
+
 extern float cannonX;
 extern float cannonSpeed;
 
@@ -27,5 +30,11 @@ extern bool birdHitState;
 extern float flickerTimer;
 extern int flickerCount;
 extern bool birdColorRed;
+
+void fire_ball();
+void start_next_round();
+void start_game();
+void return_to_menu();
+int get_current_round_display();
 
 #endif
