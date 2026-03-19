@@ -1,11 +1,48 @@
+#include <glad/glad.h>
 #include "ui_utils.h"
 #include "game_constants.h"
+#include "geometry_utils.h"
 #include <imgui/imgui.h>
 #include <imgui/imgui_impl_glfw.h>
 #include <imgui/imgui_impl_opengl3.h>
 #include <algorithm>
 
 namespace UI {
+    static unsigned int wheelVAO = 0;
+    static unsigned int wheelVBO = 0;
+    static int lastRenderedSpokes = 0;
+    static bool showCheatMenu = false;
+    static unsigned int* wheelVertexCount = nullptr;
+
+    void SetWheelGeometry(unsigned int vao, unsigned int vbo) {
+        wheelVAO = vao;
+        wheelVBO = vbo;
+        lastRenderedSpokes = numSpokes;
+    }
+
+    void SetWheelVertexCountPtr(unsigned int* ptr) {
+        wheelVertexCount = ptr;
+    }
+
+    void UpdateWheelGeometry() {
+        if (wheelVAO == 0 || wheelVBO == 0) return;
+        if (lastRenderedSpokes == numSpokes) return; // no change needed
+
+        // recreate spoke geometry
+        std::vector<float> wheelVerts = createSpokes(numSpokes, SPOKE_LENGTH);
+        
+        // update VBO with new spoke data
+        glBindVertexArray(wheelVAO);
+        glBindBuffer(GL_ARRAY_BUFFER, wheelVBO);
+        glBufferData(GL_ARRAY_BUFFER, wheelVerts.size() * sizeof(float), wheelVerts.data(), GL_STATIC_DRAW);
+        
+        // update vertex count
+        if (wheelVertexCount != nullptr) {
+            *wheelVertexCount = wheelVerts.size() / 2;
+        }
+        
+        lastRenderedSpokes = numSpokes;
+    }
 
     void Init(GLFWwindow* window) {
         IMGUI_CHECKVERSION();
@@ -53,14 +90,78 @@ namespace UI {
         ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - panelSize.x - 12.0f, viewport->WorkPos.y + 12.0f), ImGuiCond_Always);
         ImGui::SetNextWindowSize(panelSize, ImGuiCond_Always);
 
-        ImGui::Begin("Game Dashboard", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize);
+        ImGui::Begin("Game Panel", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize);
 
+        // game status
         ImGui::Separator();
         ImGui::TextColored(ImVec4(0.2f, 0.8f, 0.2f, 1.0f), "SCORE: %d", score);
         ImGui::Text("State: %s", gameState == AppState::MENU ? "Menu" : gameState == AppState::PLAYING ? "Playing" : "Game Over");
         ImGui::Text("Round: %d / %d", get_current_round_display(), TOTAL_ROUNDS);
         ImGui::Text("Time Left: %.1fs", std::max(0.0f, ROUND_TIME - roundTimer));
         ImGui::Spacing();
+
+        // toggle button for cheat menu
+        ImGui::Separator();
+        if (ImGui::Button(showCheatMenu ? "Hide Cheats" : "Show Cheats", ImVec2(-1.0f, 0.0f))) {
+            showCheatMenu = !showCheatMenu;
+        }
+        ImGui::Spacing();
+
+        if (showCheatMenu) {
+            // GAMEPLAY CONTROLS
+            ImGui::TextDisabled("GAMEPLAY CONTROLS");
+            ImGui::Separator();
+            ImGui::SliderFloat("Cannon X", &cannonX, 0.5f, WORLD_SIZE - 0.5f, "%.2f");
+            ImGui::SliderFloat("Cannon Speed", &cannonSpeed, 1.0f, 10.0f, "%.1f");
+            ImGui::SliderFloat("Wheel RPM", &currentRPM, 5.0f, 120.0f, "%.1f");
+            
+            int prevSpokes = numSpokes;
+            ImGui::SliderInt("Wheel Spokes", &numSpokes, 3, 6);
+            if (numSpokes != prevSpokes) {
+                UpdateWheelGeometry();
+            }
+            ImGui::Spacing();
+
+            // BALL CONTROLS
+            ImGui::TextDisabled("BALL CHEAT");
+            ImGui::Separator();
+            ImGui::SliderFloat("Ball X", &ballX, 0.0f, WORLD_SIZE, "%.2f");
+            ImGui::SliderFloat("Ball Y", &ballY, 0.0f, WORLD_SIZE, "%.2f");
+            ImGui::Checkbox("Ball Active##cheat", &ballActive);
+            ImGui::Spacing();
+
+            // WHEEL & BIRD POSITION
+            ImGui::TextDisabled("OBJECT POSITIONS");
+            ImGui::Separator();
+            ImGui::SliderFloat("Wheel Angle", &wheelAngle, 0.0f, 360.0f, "%.1f");
+            ImGui::SliderFloat("Wheel Y", &wheelY, 1.0f, WORLD_SIZE - 1.0f, "%.2f");
+            ImGui::SliderFloat("Bird Y", &birdY, 1.0f, WORLD_SIZE - 1.0f, "%.2f");
+            ImGui::SliderFloat("Target X", &targetX, 0.0f, WORLD_SIZE, "%.2f");
+            ImGui::Spacing();
+        }
+
+        // ACTION BUTTONS
+        ImGui::TextDisabled("ACTIONS");
+        ImGui::Separator();
+        if (gameState != AppState::PLAYING) {
+            ImGui::BeginDisabled();
+        }
+        if (ImGui::Button("Fire", ImVec2(-1.0f, 0.0f))) {
+            fire_ball();
+        }
+        if (ImGui::Button("Skip Round", ImVec2(-1.0f, 0.0f))) {
+            start_next_round();
+        }
+        if (gameState != AppState::PLAYING) {
+            ImGui::EndDisabled();
+        }
+
+        if (ImGui::Button(gameState == AppState::MENU ? "Start Game" : "Restart Game", ImVec2(-1.0f, 0.0f))) {
+            start_game();
+        }
+        if (ImGui::Button("Main Menu", ImVec2(-1.0f, 0.0f))) {
+            return_to_menu();
+        }
 
         ImGui::End();
     }

@@ -21,6 +21,8 @@ const unsigned int SCR_WIDTH = 1100; // 800 Game + 300 UI Panel
 const unsigned int UI_WIDTH = 300;
 const unsigned int SCR_HEIGHT = 800;
 
+// global wheel vertex count for updating based on cheats
+unsigned int g_wheelVertexCount = 0;
 
 void key_callback(GLFWwindow* window, int key, int scancode, int action, int mods) {
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS)
@@ -79,6 +81,7 @@ int main() {
     
     // wheel spokes
     std::vector<float> wheelVerts = createSpokes(numSpokes, SPOKE_LENGTH);
+    g_wheelVertexCount = wheelVerts.size() / 2;
     
     // ball (small circle)
     std::vector<float> ballVerts = createCircle(0.05f, 12);
@@ -99,6 +102,10 @@ int main() {
     int colorLoc = glGetUniformLocation(shaderProgram, "objectColor");
 
     UI::Init(window);
+    
+    // store wheel geometry for updating from cheat menu
+    UI::SetWheelGeometry(wheelVAO, wheelVBO);
+    UI::SetWheelVertexCountPtr(&g_wheelVertexCount);
 
     // game loop
     while (!glfwWindowShouldClose(window)) {
@@ -182,6 +189,9 @@ int main() {
 
         glUseProgram(shaderProgram);
         glUniformMatrix4fv(projLoc, 1, GL_FALSE, glm::value_ptr(projection));
+
+        // update wheel geometry if spokes changed
+        UI::UpdateWheelGeometry();
 
         // render cannon
         glm::mat4 model = glm::translate(glm::mat4(1.0f), glm::vec3(cannonX, 0.0f, 0.0f));

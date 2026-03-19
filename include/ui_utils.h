@@ -20,6 +20,11 @@ namespace UI {
     
     // Aesthetics
     void ApplyModernTheme();
+    
+    // wheel geometry update
+    void SetWheelGeometry(unsigned int vao, unsigned int vbo);
+    void SetWheelVertexCountPtr(unsigned int* ptr);
+    void UpdateWheelGeometry();
 }
 
 #endif
