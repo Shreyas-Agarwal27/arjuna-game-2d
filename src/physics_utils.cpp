@@ -4,6 +4,24 @@
 
 #include <algorithm>
 
+bool point_in_triangle(const glm::vec2& p, const glm::vec2& a, const glm::vec2& b, const glm::vec2& c) {
+    auto cross2 = [](const glm::vec2& u, const glm::vec2& v) {
+        return u.x * v.y - u.y * v.x;
+    };
+
+    glm::vec2 ab = b - a;
+    glm::vec2 bc = c - b;
+    glm::vec2 ca = a - c;
+
+    float c1 = cross2(ab, p - a);
+    float c2 = cross2(bc, p - b);
+    float c3 = cross2(ca, p - c);
+
+    const bool hasNeg = (c1 < 0.0f) || (c2 < 0.0f) || (c3 < 0.0f);
+    const bool hasPos = (c1 > 0.0f) || (c2 > 0.0f) || (c3 > 0.0f);
+    return !(hasNeg && hasPos);
+}
+
 float point_segment_distance(glm::vec2 p, glm::vec2 a, glm::vec2 b) {
     glm::vec2 ba = b - a;
     float len_sq = glm::dot(ba, ba);
@@ -19,8 +37,33 @@ float point_segment_distance(glm::vec2 p, glm::vec2 a, glm::vec2 b) {
 }
 
 bool check_bird_collision(glm::vec2 ballPos, glm::vec2 birdPos){
-    // distance between 2 circles
-    if (glm::length(ballPos - birdPos) <= (0.4f + HIT_RADIUS)) return true;
+    // convert to bird-local coordinates so shape checks match render geometry
+    glm::vec2 local = ballPos - birdPos;
+
+    const float bellyRadius = BIRD_BASE_RADIUS * BIRD_BELLY_SCALE;
+    if (glm::length(local) <= bellyRadius + HIT_RADIUS) return true;
+
+    const glm::vec2 faceCenter(0.0f, BIRD_FACE_OFFSET_Y);
+    const float faceRadius = BIRD_BASE_RADIUS * BIRD_FACE_SCALE;
+    if (glm::length(local - faceCenter) <= faceRadius + HIT_RADIUS) return true;
+
+    const glm::vec2 beakA(BIRD_BEAK_X_INNER, BIRD_BEAK_Y_TOP);
+    const glm::vec2 beakB(BIRD_BEAK_X_OUTER, BIRD_BEAK_Y_MID);
+    const glm::vec2 beakC(BIRD_BEAK_X_INNER, BIRD_BEAK_Y_BOTTOM);
+    if (point_in_triangle(local, beakA, beakB, beakC)) return true;
+
+    if (point_segment_distance(local, beakA, beakB) <= HIT_RADIUS) return true;
+    if (point_segment_distance(local, beakB, beakC) <= HIT_RADIUS) return true;
+    if (point_segment_distance(local, beakC, beakA) <= HIT_RADIUS) return true;
+
+    const glm::vec2 lf0(BIRD_LEFT_FOOT_X0, BIRD_LEFT_FOOT_Y0);
+    const glm::vec2 lf1(BIRD_LEFT_FOOT_X1, BIRD_LEFT_FOOT_Y1);
+    const glm::vec2 rf0(BIRD_RIGHT_FOOT_X0, BIRD_RIGHT_FOOT_Y0);
+    const glm::vec2 rf1(BIRD_RIGHT_FOOT_X1, BIRD_RIGHT_FOOT_Y1);
+    const float footThickness = 0.04f;
+    if (point_segment_distance(local, lf0, lf1) <= HIT_RADIUS + footThickness) return true;
+    if (point_segment_distance(local, rf0, rf1) <= HIT_RADIUS + footThickness) return true;
+
     return false;
 }
 

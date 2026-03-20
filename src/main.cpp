@@ -62,7 +62,6 @@ int main() {
         std::cout << "Failed to initialize GLAD" << std::endl;
         return -1;
     }
-    glfwSwapInterval(1); // enable VSYNC
     glfwSetKeyCallback(window, key_callback);
     glfwSetMouseButtonCallback(window, mouse_button_callback);
 
@@ -76,8 +75,21 @@ int main() {
 
     glViewport(0, 0, SCR_WIDTH-UI_WIDTH, SCR_HEIGHT);
 
-    // bird (circle for now)
-    std::vector<float> birdVerts = createCircle(0.4f, 16);
+    // bird base circle reused for belly + face via transforms
+    std::vector<float> birdVerts = createCircle(BIRD_BASE_RADIUS, 16);
+
+    // beak (triangle)
+    std::vector<float> beakVerts = {
+        BIRD_BEAK_X_INNER, BIRD_BEAK_Y_TOP,
+        BIRD_BEAK_X_OUTER, BIRD_BEAK_Y_MID,
+        BIRD_BEAK_X_INNER, BIRD_BEAK_Y_BOTTOM
+    };
+
+    // feet (2 lines)
+    std::vector<float> feetVerts = {
+        BIRD_LEFT_FOOT_X0, BIRD_LEFT_FOOT_Y0,  BIRD_LEFT_FOOT_X1, BIRD_LEFT_FOOT_Y1,
+        BIRD_RIGHT_FOOT_X0, BIRD_RIGHT_FOOT_Y0, BIRD_RIGHT_FOOT_X1, BIRD_RIGHT_FOOT_Y1
+    };
     
     // wheel spokes
     std::vector<float> wheelVerts = createSpokes(numSpokes, SPOKE_LENGTH);
@@ -87,9 +99,11 @@ int main() {
     std::vector<float> ballVerts = createCircle(0.05f, 12);
 
     // Setup VAOs and VBOs
-    unsigned int cannonVBO, birdVBO, wheelVBO, ballVBO;
+    unsigned int cannonVBO, birdVBO, beakVBO, feetVBO, wheelVBO, ballVBO;
     unsigned int cannonVAO = setupVAO(cannonVerts, cannonVBO);
     unsigned int birdVAO = setupVAO(birdVerts, birdVBO);
+    unsigned int beakVAO = setupVAO(beakVerts, beakVBO);
+    unsigned int feetVAO = setupVAO(feetVerts, feetVBO);
     unsigned int wheelVAO = setupVAO(wheelVerts, wheelVBO);
     unsigned int ballVAO = setupVAO(ballVerts, ballVBO);
 
@@ -206,19 +220,52 @@ int main() {
         glUniformMatrix4fv(transformLoc, 1, GL_FALSE, glm::value_ptr(model));
         glUniform3f(colorLoc, 0.0f, 0.0f, 1.0f); // blue
         glBindVertexArray(wheelVAO);
-        glDrawArrays(GL_LINES, 0, wheelVerts.size() / 2);
+        glDrawArrays(GL_LINES, 0, g_wheelVertexCount);
 
         // render bird
-        model = glm::translate(glm::mat4(1.0f), glm::vec3(targetX, birdY, 0.0f));
-        glUniformMatrix4fv(transformLoc, 1, GL_FALSE, glm::value_ptr(model));
+        glm::mat4 birdModel = glm::translate(glm::mat4(1.0f), glm::vec3(targetX, birdY, 0.0f));
+        float bodyR = 1.0f, bodyG = 0.8f, bodyB = 0.0f;
         if (birdHitState && birdColorRed) {
-            glUniform3f(colorLoc, 1.0f, 0.0f, 0.0f); // red
+            bodyR = 1.0f;
+            bodyG = 0.0f;
+            bodyB = 0.0f;
         }
-        else {
-            glUniform3f(colorLoc, 1.0f, 0.8f, 0.0f); // yellow
-        }
+
+        // feet
+        glUniformMatrix4fv(transformLoc, 1, GL_FALSE, glm::value_ptr(birdModel));
+        glUniform3f(colorLoc, 0.85f, 0.45f, 0.10f);
+        glBindVertexArray(feetVAO);
+        glDrawArrays(GL_LINES, 0, feetVerts.size() / 2);
+
+        // belly circle
+        model = glm::scale(birdModel, glm::vec3(BIRD_BELLY_SCALE, BIRD_BELLY_SCALE, 1.0f));
+        glUniformMatrix4fv(transformLoc, 1, GL_FALSE, glm::value_ptr(model));
+        glUniform3f(colorLoc, bodyR, bodyG, bodyB);
         glBindVertexArray(birdVAO);
         glDrawArrays(GL_TRIANGLE_FAN, 0, birdVerts.size() / 2);
+
+        // face circle
+        model = glm::translate(birdModel, glm::vec3(0.0f, BIRD_FACE_OFFSET_Y, 0.0f));
+        model = glm::scale(model, glm::vec3(BIRD_FACE_SCALE, BIRD_FACE_SCALE, 1.0f));
+        glUniformMatrix4fv(transformLoc, 1, GL_FALSE, glm::value_ptr(model));
+        glUniform3f(colorLoc, bodyR, bodyG, bodyB);
+        glBindVertexArray(birdVAO);
+        glDrawArrays(GL_TRIANGLE_FAN, 0, birdVerts.size() / 2);
+
+        // eye
+
+        model = glm::translate(birdModel, glm::vec3(0.09f, 0.43f, 0.0f));
+        model = glm::scale(model, glm::vec3(0.70f, 0.70f, 1.0f));
+        glUniformMatrix4fv(transformLoc, 1, GL_FALSE, glm::value_ptr(model));
+        glUniform3f(colorLoc, 0.0f, 0.0f, 0.0f);
+        glBindVertexArray(ballVAO);
+        glDrawArrays(GL_TRIANGLE_FAN, 0, ballVerts.size() / 2);
+
+        // beak triangle
+        glUniformMatrix4fv(transformLoc, 1, GL_FALSE, glm::value_ptr(birdModel));
+        glUniform3f(colorLoc, 1.0f, 0.45f, 0.0f);
+        glBindVertexArray(beakVAO);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
 
         // render ball (if active)
         if (ballActive) {

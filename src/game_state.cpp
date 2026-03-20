@@ -61,11 +61,11 @@ void start_next_round() {
     // randomize X between 2.0 and 14.0 (keeping it mostly on screen)
     targetX = 2.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 12.0f));
     
-    // randomize wheel Y between 8.0 and 12.0
-    wheelY = 8.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 4.0f));
+    // randomize wheel Y between 8.0 and 11.0
+    wheelY = 8.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 3.0f));
     
-    // randomize bird Y between 12.0 and 16.0
-    birdY = 12.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 4.0f));
+    // randomize bird Y between 12.0 and 15.0
+    birdY = 12.0f + static_cast<float>(rand()) / (static_cast<float>(RAND_MAX / 3.0f));
     
     std::cout << "\nRound " << currRound << " Started!" << std::endl;
     currRound++;

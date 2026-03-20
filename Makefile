@@ -41,6 +41,9 @@ $(OBJ_DIR):
 	mkdir -p $(OBJ_DIR)
 	mkdir $(IMGUI_OBJ_DIR)
 
+run: $(TARGET)
+	./$(TARGET)
+
 clean:
 	rm -rf $(OBJ_DIR) $(TARGET)
 

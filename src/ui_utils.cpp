@@ -96,6 +96,7 @@ namespace UI {
         ImGui::Separator();
         ImGui::TextColored(ImVec4(0.2f, 0.8f, 0.2f, 1.0f), "SCORE: %d", score);
         ImGui::Text("State: %s", gameState == AppState::MENU ? "Menu" : gameState == AppState::PLAYING ? "Playing" : "Game Over");
+        ImGui::Text("Performance: %.1f FPS", ImGui::GetIO().Framerate);
         ImGui::Text("Round: %d / %d", get_current_round_display(), TOTAL_ROUNDS);
         ImGui::Text("Time Left: %.1fs", std::max(0.0f, ROUND_TIME - roundTimer));
         ImGui::Spacing();
