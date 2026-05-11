@@ -6,6 +6,7 @@
 #include <imgui/imgui_impl_glfw.h>
 #include <imgui/imgui_impl_opengl3.h>
 #include <algorithm>
+#include <cmath>
 
 namespace UI {
     static unsigned int wheelVAO = 0;
@@ -134,7 +135,7 @@ namespace UI {
             // WHEEL & BIRD POSITION
             ImGui::TextDisabled("OBJECT POSITIONS");
             ImGui::Separator();
-            ImGui::SliderFloat("Wheel Angle", &wheelAngle, 0.0f, 360.0f, "%.1f");
+            ImGui::SliderFloat("Wheel Angle", &wheelAngle, 0.0f, static_cast<float>(2.0*M_PI), "%.1f");
             ImGui::SliderFloat("Wheel Y", &wheelY, 1.0f, WORLD_SIZE - 1.0f, "%.2f");
             ImGui::SliderFloat("Bird Y", &birdY, 1.0f, WORLD_SIZE - 1.0f, "%.2f");
             ImGui::SliderFloat("Target X", &targetX, 0.0f, WORLD_SIZE, "%.2f");
@@ -144,7 +145,8 @@ namespace UI {
         // ACTION BUTTONS
         ImGui::TextDisabled("ACTIONS");
         ImGui::Separator();
-        if (gameState != AppState::PLAYING) {
+        const bool disableActionButtons = (gameState != AppState::PLAYING);
+        if (disableActionButtons) {
             ImGui::BeginDisabled();
         }
         if (ImGui::Button("Fire", ImVec2(-1.0f, 0.0f))) {
@@ -153,7 +155,7 @@ namespace UI {
         if (ImGui::Button("Skip Round", ImVec2(-1.0f, 0.0f))) {
             start_next_round();
         }
-        if (gameState != AppState::PLAYING) {
+        if (disableActionButtons) {
             ImGui::EndDisabled();
         }
 
